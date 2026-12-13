@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin · Model Health</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+  <script type="module" src="admin.js"></script>
+</head>
+<body>
+  <header>
+    <strong>Model Health</strong>
+    <nav>
+      <a href="./">Models</a>
+      <a href="history.html">History</a>
+      <a href="intelligence.html">Intelligence</a>
+      <a href="admin" aria-current="page">Admin</a>
+    </nav>
+    <button id="logout" class="button" type="button" hidden>Sign out</button>
+  </header>
+  <main>
+    <div id="banner" class="banner" role="status" hidden></div>
+
+    <form id="login" class="form narrow" hidden>
+      <h1>Admin</h1>
+      <label>Admin password
+        <input id="password" type="password" autocomplete="current-password" required>
+      </label>
+      <div><button class="button primary">Sign in</button></div>
+    </form>
+
+    <div id="admin" hidden>
+      <h2>Gateway API key</h2>
+      <form id="key-form" class="form narrow">
+        <div>
+          <div id="key-state"></div>
+          <div id="gateway" class="muted"></div>
+        </div>
+        <label>New API key
+          <input id="key" type="password" autocomplete="off" required>
+        </label>
+        <div class="row">
+          <button class="button primary">Check and save</button>
+          <button id="forget" class="button" type="button">Remove saved key</button>
+        </div>
+      </form>
+
+      <h2>Models to sweep</h2>
+      <p class="muted">Ticked models are tested in every sweep. Unticked ones are hidden from the Models and History pages; their past results come back if you tick them again. New models on the gateway are tested automatically unless their name suggests they are not chat models.</p>
+      <div class="row">
+        <button id="fetch" class="button" type="button">Fetch models</button>
+        <button id="all" class="button" type="button">Select all</button>
+        <button id="none" class="button" type="button">Select none</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Sweep</th><th>Model</th><th>Intelligence score from</th><th class="num">Score</th></tr></thead>
+          <tbody id="models"></tbody>
+        </table>
+      </div>
+      <datalist id="names"></datalist>
+      <div class="row">
+        <button id="save" class="button primary" type="button" disabled>Save changes</button>
+        <span id="count" class="muted"></span>
+      </div>
+
+      <h2>Intelligence scores</h2>
+      <p id="scores-state" class="muted"></p>
+      <button id="update" class="button" type="button">Download latest scores</button>
+    </div>
+    <footer></footer>
+  </main>
+</body>
+</html>

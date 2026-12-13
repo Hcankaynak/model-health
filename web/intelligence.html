@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intelligence · Model Health</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+  <script type="module" src="intelligence.js"></script>
+</head>
+<body>
+  <header>
+    <strong>Model Health</strong>
+    <nav>
+      <a href="./">Models</a>
+      <a href="history.html">History</a>
+      <a href="intelligence.html" aria-current="page">Intelligence</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Intelligence scores</h1>
+    <p class="muted">Overall ability of AI models, measured by Epoch AI across many public benchmarks. Higher is better. For comparison, Claude 3.5 Sonnet is 130 and GPT-5 is 150.</p>
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <div class="controls">
+      <label>Search
+        <input id="search" type="search" placeholder="Model or organization">
+      </label>
+      <label>Weights
+        <select id="weights">
+          <option value="">All</option>
+          <option>Open weights</option>
+          <option>Closed weights</option>
+        </select>
+      </label>
+      <label>Order
+        <select id="order">
+          <option value="score">Highest score</option>
+          <option value="released">Newest</option>
+          <option value="name">Name</option>
+        </select>
+      </label>
+      <label class="check"><input id="ours" type="checkbox"> Only models tested here</label>
+    </div>
+    <p id="count" class="muted" role="status"></p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th class="num">Rank</th><th>Model</th><th>Organization</th><th class="num">Score</th><th class="num">Likely range</th><th>Released</th><th>Weights</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <footer id="footer"></footer>
+  </main>
+</body>
+</html>

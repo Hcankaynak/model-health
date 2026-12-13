@@ -1,0 +1,81 @@
+# Model Health
+
+Tests every model behind an OpenAI-compatible gateway on a schedule and shows which
+ones work, how fast they are, and which to use now.
+
+One Python process does everything: a background collector, a JSON API, the web pages,
+and a SQLite file for history. The pages are plain JavaScript and load nothing from
+the internet.
+
+## Run with the fake gateway
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+cp .env.example .env
+.venv/bin/uvicorn scripts.mock_gateway:app --port 9100
+```
+
+In a second terminal, then open http://localhost:8080:
+
+```bash
+.venv/bin/uvicorn --factory app.main:create_app --port 8080
+```
+
+To start with a week of invented history, set `MH_DB_PATH=data/mock.db` in `.env` and run
+`.venv/bin/python -m scripts.seed_history` before starting the app.
+
+## Run with a real gateway
+
+Set `MH_BASE_URL` (including `/v1`) and `MH_API_KEY` in `.env`, and use a different
+`MH_DB_PATH` from the one used with the fake gateway. Restart the app.
+[.env.example](.env.example) lists the main settings; [app/config.py](app/config.py) has all of them.
+
+With Docker: `docker compose up --build`. Inside a container, `127.0.0.1` is the
+container itself, so `MH_BASE_URL` must be an address reachable from there.
+
+Run only one copy (one worker): each one would run its own sweeps and use quota.
+Anyone who can open the app can see the dashboard, so keep it on an internal network.
+Use HTTPS in front of it if you open the admin page from another computer.
+
+## Admin page
+
+Set `MH_ADMIN_PASSWORD` in `.env` and restart, then open `/admin` to:
+
+- **Set the gateway API key.** It is checked with the gateway first, then stored unencrypted
+  in the SQLite file, which only your user account can read. It is used instead of `MH_API_KEY`.
+- **Choose which models to sweep.** The others are hidden from both pages, but their past
+  results are kept for `MH_RETENTION_DAYS` and return if you select them again. Models you have not changed follow the automatic rules.
+- **Choose which model's intelligence score to use** when the name does not match by itself.
+- **Download the latest scores.**
+
+No other page links to it, but anyone who knows the address can reach the sign-in form,
+so the password still matters.
+
+## Intelligence scores
+
+Scores are the [Epoch Capabilities Index](https://epoch.ai/eci) by Epoch AI, licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). A copy from 13 December 2026 is in
+[app/eci_scores.csv](app/eci_scores.csv), so the app works offline. Keep the credit on the
+pages: the license requires it.
+
+## API
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/status` | Current state, settings and latest result for every model |
+| `GET /api/history?hours=24` | Tokens/s per model for each sweep; `null` is a failure |
+| `GET /api/scores` | The whole intelligence score list, as on the Intelligence page |
+| `GET /api/pick/fastest` | Plain-text model id: highest tokens/s |
+| `GET /api/pick/smartest` | Plain-text model id: highest intelligence score |
+| `GET /api/pick/best` | Plain-text model id: smartest healthy model above 20 tokens/s; if there is none, the smartest working one |
+| `/api/admin/…` | Used by the admin page; needs the admin password |
+| `GET /healthz` | Whether the app is running |
+
+The picks answer 503 when no model qualifies or the gateway is unreachable.
+Interactive API docs are at `/docs` (that page alone needs internet access).
+
+## Tests
+
+```bash
+.venv/bin/python -m pytest
+```

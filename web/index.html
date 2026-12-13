@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model Health</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <strong>Model Health</strong>
+    <nav>
+      <a href="./" aria-current="page">Models</a>
+      <a href="history.html">History</a>
+      <a href="intelligence.html">Intelligence</a>
+    </nav>
+    <span id="state">Loading…</span>
+  </header>
+  <main>
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <section id="tiles" class="tiles" aria-label="Summary"></section>
+    <div class="scroll">
+      <table>
+        <thead><tr id="head"></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="help" class="help" role="tooltip" popover="manual"></div>
+    <footer id="footer"></footer>
+  </main>
+</body>
+</html>

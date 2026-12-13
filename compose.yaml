@@ -1,0 +1,8 @@
+services:
+  model-health:
+    build: .
+    ports: ["8080:8080"]
+    env_file: .env
+    volumes:
+      - ./data:/srv/data
+    restart: unless-stopped

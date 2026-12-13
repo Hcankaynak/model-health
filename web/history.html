@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>History · Model Health</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+  <script type="module" src="history.js"></script>
+</head>
+<body>
+  <header>
+    <strong>Model Health</strong>
+    <nav>
+      <a href="./">Models</a>
+      <a href="history.html" aria-current="page">History</a>
+      <a href="intelligence.html">Intelligence</a>
+    </nav>
+    <span id="state"></span>
+  </header>
+  <main>
+    <h1>Tokens per second</h1>
+    <p class="muted">One point per sweep. A gap means the model failed or the gateway was down.</p>
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <div class="controls">
+      <label>Time range
+        <select id="hours">
+          <option value="1">Last hour</option>
+          <option value="6">Last 6 hours</option>
+          <option value="24" selected>Last 24 hours</option>
+          <option value="168">Last 7 days</option>
+        </select>
+      </label>
+      <label>Smoothing
+        <select id="window">
+          <option value="1">None</option>
+          <option value="3">3 sweeps</option>
+          <option value="5">5 sweeps</option>
+          <option value="10">10 sweeps</option>
+          <option value="20">20 sweeps</option>
+        </select>
+      </label>
+    </div>
+    <div class="chart" id="chart">
+      <svg id="svg" tabindex="0" role="img" aria-label="Tokens per second over time. Use the arrow keys to read values."></svg>
+      <div id="tooltip" class="tooltip" hidden></div>
+    </div>
+    <div id="legend" class="legend"></div>
+    <h2>Summary</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Model</th><th class="num">Latest</th><th class="num">Average</th><th class="num">Lowest</th><th class="num">Highest</th><th class="num">Answered</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <footer></footer>
+  </main>
+</body>
+</html>
