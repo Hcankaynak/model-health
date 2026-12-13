@@ -30,7 +30,15 @@ Set `MH_BASE_URL` (including `/v1`) and `MH_API_KEY` in `.env`, and use a differ
 `MH_DB_PATH` from the one used with the fake gateway. Restart the app.
 [.env.example](.env.example) lists the main settings; [app/config.py](app/config.py) has all of them.
 
-With Docker: `docker compose up --build`. Inside a container, `127.0.0.1` is the
+With Docker, no Python needed. Create `.env` first, then either:
+
+- use the published image: `docker compose pull && docker compose up -d`
+- or build it from the code: `docker compose up -d --build`
+
+Each push to `main` that passes the tests publishes `ghcr.io/hcankaynak/model-health:latest`
+for Intel/AMD and ARM computers.
+
+Inside a container, `127.0.0.1` is the
 container itself, so `MH_BASE_URL` must be an address reachable from there.
 
 Run only one copy (one worker): each one would run its own sweeps and use quota.

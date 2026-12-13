@@ -1,5 +1,6 @@
 services:
   model-health:
+    image: ghcr.io/hcankaynak/model-health:latest
     build: .
     ports: ["8080:8080"]
     env_file: .env
