@@ -1,5 +1,6 @@
 """Settings, read from environment variables or .env (prefix MH_)."""
 
+import ssl
 from pathlib import Path
 
 from pydantic import Field
@@ -16,6 +17,9 @@ class Settings(BaseSettings):
     base_url: str = "http://127.0.0.1:9100/v1"
     api_key: str = ""  # a key saved on the admin page is used instead
     admin_password: str = ""  # the admin page is off while this is empty
+    # Checking the gateway's HTTPS certificate: "true", "false" (trust any certificate),
+    # or the path of a PEM file with the CA certificates to trust.
+    tls_verify: str = "true"
 
     interval: float = Field(300, gt=0)
     timeout: float = Field(90, gt=0)
@@ -38,3 +42,12 @@ class Settings(BaseSettings):
     db_path: Path = ROOT / "data" / "model-health.db"
     scores_path: Path = ROOT / "data" / "eci_scores.csv"
     retention_days: int = Field(30, gt=0)
+
+    def gateway_verify(self) -> bool | ssl.SSLContext:
+        """The `verify` value for the gateway client."""
+        value = self.tls_verify.strip()
+        if value.lower() in ("true", "1", "yes", "on", ""):
+            return True
+        if value.lower() in ("false", "0", "no", "off"):
+            return False
+        return ssl.create_default_context(cafile=value)
