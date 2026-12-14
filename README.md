@@ -37,6 +37,8 @@ With Docker, no Python needed. Create `.env` first, then either:
 
 Each push to `main` that passes the tests publishes `ghcr.io/hcankaynak/model-health:latest`
 for Intel/AMD and ARM computers.
+Pushing a git tag on `main` publishes an image with the same tag, and leaves `latest` alone:
+`git tag v1.0.0 && git push origin v1.0.0` gives `ghcr.io/hcankaynak/model-health:v1.0.0`.
 
 Inside a container, `127.0.0.1` is the
 container itself, so `MH_BASE_URL` must be an address reachable from there.
