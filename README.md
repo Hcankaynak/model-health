@@ -41,6 +41,11 @@ for Intel/AMD and ARM computers.
 Inside a container, `127.0.0.1` is the
 container itself, so `MH_BASE_URL` must be an address reachable from there.
 
+If the gateway's HTTPS certificate comes from an internal CA, the app refuses it
+(`CERTIFICATE_VERIFY_FAILED` in the log). Put the CA certificate(s) in `data/ca.pem` and set
+`MH_TLS_VERIFY=/srv/data/ca.pem`, or set `MH_TLS_VERIFY=false` to trust any certificate,
+which lets anyone on the network between the app and the gateway read the API key.
+
 Run only one copy (one worker): each one would run its own sweeps and use quota.
 Anyone who can open the app can see the dashboard, so keep it on an internal network.
 Use HTTPS in front of it if you open the admin page from another computer.

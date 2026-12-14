@@ -182,7 +182,8 @@ class Collector:
             )
         except httpx.TimeoutException:
             raise DiscoveryError("timeout") from None
-        except (httpx.TransportError, httpx.InvalidURL, httpx.UnsupportedProtocol):
+        except (httpx.TransportError, httpx.InvalidURL, httpx.UnsupportedProtocol) as exc:
+            log.warning("Could not reach %smodels: %s: %s", self.client.base_url, type(exc).__name__, exc)
             raise DiscoveryError("network_or_config_error") from None
         if response.status_code != 200:
             raise DiscoveryError(http_error_code(response.status_code), response.status_code)

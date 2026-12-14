@@ -27,9 +27,16 @@ def create_app(settings: Settings | None = None, transport=None) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         db = Database(settings.db_path)
+        if settings.gateway_verify() is False:
+            logging.getLogger(__name__).warning(
+                "MH_TLS_VERIFY=false: the gateway's HTTPS certificate is not checked"
+            )
         base_url = settings.base_url.rstrip("/") + "/"
         async with httpx.AsyncClient(
-            base_url=base_url, timeout=settings.timeout, transport=transport
+            base_url=base_url,
+            timeout=settings.timeout,
+            transport=transport,
+            verify=settings.gateway_verify(),
         ) as client:
             app.state.settings = settings
             app.state.db = db

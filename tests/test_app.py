@@ -358,3 +358,15 @@ def test_admin_is_off_without_a_password():
             assert answer.status_code == 503
 
     asyncio.run(go())
+
+
+@pytest.mark.parametrize("value, expected", [("true", True), ("", True), ("false", False), ("0", False)])
+def test_tls_verify_switch(value, expected):
+    assert Settings(tls_verify=value).gateway_verify() is expected
+
+
+def test_tls_verify_ca_file():
+    import certifi
+    import ssl
+
+    assert isinstance(Settings(tls_verify=certifi.where()).gateway_verify(), ssl.SSLContext)
