@@ -32,6 +32,10 @@
     </form>
 
     <div id="admin" hidden>
+      <h2>Sweep</h2>
+      <p id="sweep-state" class="muted" aria-live="polite"></p>
+      <button id="sweep" class="button primary" type="button">Sweep now</button>
+
       <h2>Gateway API key</h2>
       <form id="key-form" class="form narrow">
         <div>
@@ -69,6 +73,16 @@
       <h2>Intelligence scores</h2>
       <p id="scores-state" class="muted"></p>
       <button id="update" class="button" type="button">Download latest scores</button>
+
+      <h2>Visitors</h2>
+      <p class="muted">Visits to the Models, History and Intelligence pages. Each browser counts once per period, however many pages it opens. Periods end today: a week is today and the 6 days before.</p>
+      <div class="scroll visitors">
+        <table>
+          <thead><tr><th>Period</th><th class="num">Visitors</th><th class="num">Page views</th></tr></thead>
+          <tbody id="visitors"></tbody>
+        </table>
+      </div>
+      <button id="visitors-refresh" class="button" type="button">Refresh</button>
     </div>
     <footer></footer>
   </main>

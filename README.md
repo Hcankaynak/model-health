@@ -54,12 +54,18 @@ Use HTTPS in front of it if you open the admin page from another computer.
 
 Set `MH_ADMIN_PASSWORD` in `.env` and restart, then open `/admin` to:
 
+- **Sweep now.** Tests every selected model at once instead of waiting for the next
+  scheduled sweep, and shows its progress. The schedule then counts from this sweep.
 - **Set the gateway API key.** It is checked with the gateway first, then stored unencrypted
   in the SQLite file, which only your user account can read. It is used instead of `MH_API_KEY`.
 - **Choose which models to sweep.** The others are hidden from both pages, but their past
   results are kept for `MH_RETENTION_DAYS` and return if you select them again. Models you have not changed follow the automatic rules.
 - **Choose which model's intelligence score to use** when the name does not match by itself.
 - **Download the latest scores.**
+- **See visitor numbers** for today and the last 7, 30 and 365 days: distinct visitors and
+  page views of the Models, History and Intelligence pages. Each browser gets a random id in
+  a cookie; no IP address or other personal data is stored. Bots that say so in their user
+  agent are not counted, and counts older than a year are deleted.
 
 No other page links to it, but anyone who knows the address can reach the sign-in form,
 so the password still matters.

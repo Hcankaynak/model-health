@@ -116,6 +116,8 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .row + .scroll { margin-block: 20px; }
 #models input[list] { width: 280px; }
+.visitors { max-width: 480px; margin-bottom: 20px; }
+#sweep-state { margin-bottom: 16px; }
 
 /* Chart */
 .chart { position: relative; transition: opacity .15s; }

@@ -16,6 +16,7 @@ from .collector import Collector
 from .config import ROOT, Settings
 from .db import Database
 from .scores import BUNDLED_DATE
+from .visitors import Visitors
 
 
 def create_app(settings: Settings | None = None, transport=None) -> FastAPI:
@@ -40,6 +41,7 @@ def create_app(settings: Settings | None = None, transport=None) -> FastAPI:
         ) as client:
             app.state.settings = settings
             app.state.db = db
+            app.state.visitors = Visitors(db)
             app.state.collector = Collector(settings, db, client)
             task = asyncio.create_task(app.state.collector.run_forever())
             yield
@@ -55,6 +57,7 @@ def create_app(settings: Settings | None = None, transport=None) -> FastAPI:
         response = await call_next(request)
         api = request.url.path.startswith("/api/")
         response.headers["Cache-Control"] = "no-store" if api else "no-cache"
+        request.app.state.visitors.record(request, response)
         return response
 
     @app.get("/api/status")

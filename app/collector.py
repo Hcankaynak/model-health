@@ -105,6 +105,17 @@ class Collector:
             self.wake.clear()
 
     @property
+    def sweeping(self) -> bool:
+        return self.phase in ("starting", "discovering", "testing")
+
+    def sweep_now(self) -> bool:
+        """Start a sweep without waiting for the interval. False if one is already running."""
+        if self.sweeping:
+            return False
+        self.wake.set()
+        return True
+
+    @property
     def api_key(self) -> str:
         return self.db.get_setting("api_key") or self.settings.api_key
 

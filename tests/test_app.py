@@ -292,6 +292,8 @@ def test_admin_page_api():
                 ("GET", "/models"),
                 ("PUT", "/models"),
                 ("POST", "/scores"),
+                ("POST", "/sweep"),
+                ("GET", "/visitors"),
             ]:
                 assert (await web.request(method, f"/api/admin{path}")).status_code == 401
             web.headers["Authorization"] = "Bearer p%C3%A4ssword"
@@ -339,6 +341,15 @@ def test_admin_page_api():
             await next_sweep(3)
             assert "mock/GLM-5.3" in (await shown())[0]
 
+            # Sweep now: starts one at once, but never a second one alongside it.
+            cycle = collector.cycle
+            answer = (await web.post("/api/admin/sweep")).json()
+            assert answer == {"started": True, "cycle": cycle}
+            await next_sweep(cycle)
+            collector.phase = "testing"
+            assert (await web.post("/api/admin/sweep")).json()["started"] is False
+            collector.phase = "idle"
+
             bad = {"references": {"gemma": "No such model"}}
             assert (await web.put("/api/admin/models", json=bad)).status_code == 400
             await web.delete("/api/admin/key")
@@ -358,6 +369,48 @@ def test_admin_is_off_without_a_password():
             assert answer.status_code == 503
 
     asyncio.run(go())
+
+
+def test_visitor_counts(monkeypatch):
+    import datetime
+
+    from app import visitors
+
+    async def go():
+        config = settings(admin_password="pw", interval=3600)
+        app = create_app(config, transport=httpx.ASGITransport(app=gateway))
+        browser = {"User-Agent": "Mozilla/5.0"}
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(base_url="http://app", transport=httpx.ASGITransport(app=app)) as web,
+        ):
+            async def visit(*paths, headers=browser, as_new=False):
+                if as_new:
+                    web.cookies.clear()
+                for path in paths:
+                    await web.get(path, headers=headers)
+
+            def on(day):
+                monkeypatch.setattr(visitors, "today", lambda: datetime.date(2026, 12, day))
+
+            on(1)
+            await visit("/", as_new=True)  # browser A
+            on(2)
+            await visit("/history.html", "/intelligence.html", "/app.js", "/nope.html", as_new=True)  # B
+            on(14)
+            await visit("/")  # B again
+            await visit("/", "/", as_new=True)  # C
+            await visit("/", headers={"User-Agent": "Googlebot/2.1"}, as_new=True)
+            await visit("/admin", as_new=True)
+
+            totals = (await web.get("/api/admin/visitors", headers={"Authorization": "Bearer pw"})).json()
+            return totals
+
+    totals = asyncio.run(go())
+    assert totals["day"] == {"visitors": 2, "views": 3}
+    assert totals["week"] == {"visitors": 2, "views": 3}
+    assert totals["month"] == {"visitors": 3, "views": 6}
+    assert totals["year"] == {"visitors": 3, "views": 6}
 
 
 @pytest.mark.parametrize("value, expected", [("true", True), ("", True), ("false", False), ("0", False)])
