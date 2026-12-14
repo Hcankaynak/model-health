@@ -1,4 +1,4 @@
-"""SQLite storage: sweeps, their measurements, and settings from the admin page."""
+"""SQLite storage: sweeps, their measurements, settings from the admin page, and visits."""
 
 import json
 import sqlite3
@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS samples (
 );
 CREATE INDEX IF NOT EXISTS samples_sweep ON samples(sweep_id);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS visits (
+    day TEXT NOT NULL,      -- local date, YYYY-MM-DD
+    visitor TEXT NOT NULL,  -- random id from the visitor's cookie
+    views INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (day, visitor)
+) WITHOUT ROWID;
 """
 COLUMNS = (
     "at", "status", "http_status", "ttft_s", "total_s", "output_tokens",
@@ -120,3 +126,23 @@ class Database:
                 values = series.setdefault(row["model"], [None] * len(sweeps))
                 values[position[row["sweep_id"]]] = row["tps"]
         return {"sweeps": [row["started_at"] for row in sweeps], "series": series}
+
+    def add_visit(self, day: str, visitor: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO visits(day, visitor) VALUES (?, ?) "
+                "ON CONFLICT(day, visitor) DO UPDATE SET views = views + 1",
+                (day, visitor),
+            )
+
+    def visit_totals(self, since_day: str) -> dict:
+        row = self.conn.execute(
+            "SELECT COUNT(DISTINCT visitor) AS visitors, COALESCE(SUM(views), 0) AS views "
+            "FROM visits WHERE day >= ?",
+            (since_day,),
+        ).fetchone()
+        return {"visitors": row["visitors"], "views": row["views"]}
+
+    def prune_visits(self, before_day: str) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM visits WHERE day < ?", (before_day,))

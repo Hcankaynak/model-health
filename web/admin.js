@@ -1,4 +1,4 @@
-import { $, el } from "./common.js";
+import { $, el, clock, getJSON } from "./common.js";
 
 // Kept only until the browser tab closes.
 const STORE = "model-health.admin";
@@ -124,12 +124,94 @@ async function fetchModels() {
   updateCount();
 }
 
+// Sweep
+
+const SWEEPING = new Set(["starting", "discovering", "testing"]);
+let watching = false;
+
+function describeSweep(status) {
+  const { phase, progress, collector_error: error } = status;
+  if (phase === "discovering") return "Sweeping now: asking the gateway for its models…";
+  if (SWEEPING.has(phase)) return `Sweeping now: ${progress.done} of ${progress.total} models tested…`;
+  const parts = [];
+  if (error) parts.push(`The last sweep failed: ${PROBLEMS[error.error] ?? error.error}.`);
+  else if (status.last_completed_at) parts.push(`Last sweep finished at ${clock(status.last_completed_at)}.`);
+  if (status.next_run_at) parts.push(`Next one at ${clock(status.next_run_at)}.`);
+  return parts.join(" ");
+}
+
+async function showSweep() {
+  const status = await getJSON("api/status");
+  $("sweep-state").textContent = describeSweep(status);
+  $("sweep").disabled = SWEEPING.has(status.phase);
+  return status;
+}
+
+// Follows the sweep until it ends, then reports how it went.
+async function watchSweep(after) {
+  if (watching) return;
+  watching = true;
+  $("sweep").disabled = true;
+  const deadline = Date.now() + 30 * 60 * 1000;
+  try {
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if ($("admin").hidden) return;
+      const status = await showSweep();
+      if (status.cycle > after && !SWEEPING.has(status.phase)) {
+        const { done } = status.progress;
+        say(status.collector_error
+          ? `Sweep failed: ${PROBLEMS[status.collector_error.error] ?? status.collector_error.error}.`
+          : `Sweep finished: ${done} ${done === 1 ? "model" : "models"} tested. The Models page shows the new results.`,
+          Boolean(status.collector_error));
+        return;
+      }
+    }
+  } catch {
+    say("Lost contact with the server while the sweep was running.", true);
+  } finally {
+    watching = false;
+    $("sweep").disabled = false;
+  }
+}
+
+$("sweep").onclick = async () => {
+  let after = null;
+  await run($("sweep"), async () => {
+    const { started, cycle } = await api("POST", "/sweep");
+    say(started ? "Sweep started. It tests every selected model now." : "A sweep is already running. Its results will appear when it ends.");
+    // `cycle` is the last sweep's number, or the running one's, which is the sweep to wait for.
+    after = started ? cycle : cycle - 1;
+    if (started) $("sweep-state").textContent = "Sweeping now…";
+  });
+  if (after != null) watchSweep(after);
+};
+
+// Visitors
+
+const PERIODS = { day: "Today", week: "Last 7 days", month: "Last 30 days", year: "Last 365 days" };
+
+async function showVisitors() {
+  const totals = await api("GET", "/visitors");
+  $("visitors").replaceChildren(
+    ...Object.entries(PERIODS).map(([key, label]) =>
+      el("tr", {},
+        el("td", {}, label),
+        el("td", { className: "num" }, totals[key].visitors.toLocaleString()),
+        el("td", { className: "num" }, totals[key].views.toLocaleString()))),
+  );
+}
+
+$("visitors-refresh").onclick = () => run($("visitors-refresh"), showVisitors);
+
 async function open() {
   showOverview(await api("GET"));
   sessionStorage.setItem(STORE, password);
   $("login").hidden = true;
   $("admin").hidden = $("logout").hidden = false;
-  await fetchModels();
+  const status = await showSweep().catch(() => null);
+  if (status && SWEEPING.has(status.phase)) watchSweep(status.cycle - 1);
+  await Promise.all([fetchModels(), showVisitors()]);
 }
 
 $("login").onsubmit = (event) => {

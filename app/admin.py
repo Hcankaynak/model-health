@@ -1,4 +1,4 @@
-"""Admin API: gateway key, which models to sweep, and intelligence scores."""
+"""Admin API: sweeps, gateway key, which models to sweep, intelligence scores, visitors."""
 
 import asyncio
 import secrets
@@ -84,6 +84,19 @@ async def forget_key(collector: Collector = Depends(get_collector)):
     """Go back to the key from .env, if there is one."""
     collector.set_api_key(None)
     return overview(collector)
+
+
+@router.post("/sweep")
+async def sweep_now(collector: Collector = Depends(get_collector)):
+    """Sweep all selected models now instead of at the next scheduled time."""
+    started = collector.sweep_now()
+    return {"started": started, "cycle": collector.cycle}
+
+
+@router.get("/visitors")
+async def visitors(request: Request):
+    """Visitors and page views of the public pages, for the last day, week, month and year."""
+    return request.app.state.visitors.totals()
 
 
 @router.get("/models")
