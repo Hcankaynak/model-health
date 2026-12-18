@@ -92,7 +92,10 @@ It uses Zulip's standard send-message API (`POST /api/v1/messages`), which Zulip
 On the admin page you can also turn notifications off, or report only some models.
 The Zulip settings are only on the admin page and its password-protected API.
 A model's first result after the app starts is not compared with results from before the restart.
-If Zulip's certificate comes from an internal CA, set `MH_ZULIP_TLS_VERIFY` like `MH_TLS_VERIFY`.
+Zulip's HTTPS certificate is checked like the gateway's: by `MH_TLS_VERIFY`, unless
+`MH_ZULIP_TLS_VERIFY` is set (same values: `true`, `false` or the path of a CA file).
+If Zulip uses a self-signed or internal certificate, set one of them, or untick
+**Check Zulip's HTTPS certificate** on the admin page.
 
 ## Intelligence scores
 

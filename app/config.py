@@ -50,11 +50,16 @@ class Settings(BaseSettings):
     zulip_api_key: str = ""
     zulip_channel: str = ""
     zulip_topic: str = "model health"
-    zulip_tls_verify: str = "true"  # same values as tls_verify
+    # Like tls_verify, for Zulip. Empty: the same as tls_verify.
+    zulip_tls_verify: str = ""
 
     def gateway_verify(self) -> bool | ssl.SSLContext:
         """The `verify` value for the gateway client."""
         return tls_verify(self.tls_verify)
+
+
+def turned_off(value: str) -> bool:
+    return value.strip().lower() in ("false", "0", "no", "off")
 
 
 def tls_verify(value: str) -> bool | ssl.SSLContext:
@@ -62,6 +67,6 @@ def tls_verify(value: str) -> bool | ssl.SSLContext:
     value = value.strip()
     if value.lower() in ("true", "1", "yes", "on", ""):
         return True
-    if value.lower() in ("false", "0", "no", "off"):
+    if turned_off(value):
         return False
     return ssl.create_default_context(cafile=value)

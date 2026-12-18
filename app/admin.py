@@ -48,6 +48,7 @@ class ZulipSettings(BaseModel):
     channel: str | None = Field(None, max_length=60)
     topic: str | None = Field(None, max_length=60)
     models: list[str] | None = None
+    check_certificate: bool | None = None
     all_models: bool | None = None  # True: notify about every swept model
 
 
