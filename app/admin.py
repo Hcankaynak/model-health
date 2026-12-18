@@ -1,4 +1,4 @@
-"""Admin API: sweeps, gateway key, which models to sweep, intelligence scores, visitors."""
+"""Admin API: sweeps, gateway key, which models to sweep, intelligence scores, visitors, Zulip."""
 
 import asyncio
 import secrets
@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from . import scores as eci
 from .collector import Collector, DiscoveryError
 from .selection import automatic_skip
+from .zulip import Zulip, ZulipError
 
 
 async def require_admin(request: Request, authorization: str = Header("")) -> None:
@@ -35,6 +36,23 @@ router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
 class NewKey(BaseModel):
     # Printable ASCII without spaces: anything else cannot be sent in a header.
     api_key: str = Field(min_length=1, max_length=4096, pattern=r"^[\x21-\x7e]+$")
+
+
+class ZulipSettings(BaseModel):
+    """Only the fields that are sent are changed. An empty api_key keeps the current key."""
+
+    enabled: bool | None = None
+    site: str | None = Field(None, max_length=500, pattern=r"^(https?://\S+)?$")
+    email: str | None = Field(None, max_length=254)
+    api_key: str | None = Field(None, max_length=200, pattern=r"^[\x21-\x7e]*$")
+    channel: str | None = Field(None, max_length=60)
+    topic: str | None = Field(None, max_length=60)
+    models: list[str] | None = None
+    all_models: bool | None = None  # True: notify about every swept model
+
+
+def get_zulip(request: Request) -> Zulip:
+    return request.app.state.zulip
 
 
 class ModelChoices(BaseModel):
@@ -144,3 +162,42 @@ async def update_scores(collector: Collector = Depends(get_collector)):
     collector.db.set_setting("scores_updated_at", time.time())
     collector.refresh_scores()
     return overview(collector)
+
+
+@router.get("/zulip")
+async def zulip_read(zulip: Zulip = Depends(get_zulip)):
+    return zulip.overview()
+
+
+@router.put("/zulip")
+async def zulip_save(body: ZulipSettings, zulip: Zulip = Depends(get_zulip)):
+    changes = body.model_dump(exclude_unset=True, exclude={"all_models"})
+    for field in ("site", "email", "channel", "topic"):
+        if isinstance(changes.get(field), str):
+            changes[field] = changes[field].strip()
+    if body.all_models:
+        changes["models"] = None
+    zulip.save(changes)
+    return zulip.overview()
+
+
+@router.delete("/zulip")
+async def zulip_reset(zulip: Zulip = Depends(get_zulip)):
+    """Use the settings from .env again."""
+    zulip.reset()
+    return zulip.overview()
+
+
+@router.post("/zulip/test")
+async def zulip_test(zulip: Zulip = Depends(get_zulip)):
+    """Send a test message with the current settings, even while notifications are off."""
+    try:
+        await zulip.send(
+            ":wave: Test message from **Model Health**. "
+            "Changes in model health will be posted here."
+        )
+    except ZulipError as exc:
+        zulip.remember(str(exc))
+        raise HTTPException(502, str(exc)) from None
+    zulip.remember(None)
+    return zulip.overview()

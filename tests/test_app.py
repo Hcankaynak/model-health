@@ -260,8 +260,9 @@ def test_whole_app_against_mock_gateway():
 
             assert "Admin password" in (await web.get("/admin")).text
             assert (await web.get("/admin.html")).status_code == 404
-            for public in ("/", "/history.html", "/intelligence.html", "/intelligence.js", "/app.js", "/history.js", "/openapi.json"):
-                assert "admin" not in (await web.get(public)).text.lower()
+            for public in ("/", "/history.html", "/intelligence.html", "/intelligence.js", "/app.js", "/history.js", "/common.js", "/openapi.json", "/api/status"):
+                text = (await web.get(public)).text.lower()
+                assert "admin" not in text and "zulip" not in text
 
             page = await web.get("/")
             assert page.status_code == 200 and "Model Health" in page.text
@@ -294,6 +295,10 @@ def test_admin_page_api():
                 ("POST", "/scores"),
                 ("POST", "/sweep"),
                 ("GET", "/visitors"),
+                ("GET", "/zulip"),
+                ("PUT", "/zulip"),
+                ("DELETE", "/zulip"),
+                ("POST", "/zulip/test"),
             ]:
                 assert (await web.request(method, f"/api/admin{path}")).status_code == 401
             web.headers["Authorization"] = "Bearer p%C3%A4ssword"
@@ -423,3 +428,156 @@ def test_tls_verify_ca_file():
     import ssl
 
     assert isinstance(Settings(tls_verify=certifi.where()).gateway_verify(), ssl.SSLContext)
+
+
+class FakeZulip:
+    """Records what is posted to Zulip and answers like Zulip does."""
+
+    def __init__(self):
+        self.sent, self.status = [], 200
+
+    def __call__(self, request):
+        from urllib.parse import parse_qs
+
+        assert request.url.path == "/api/v1/messages"
+        form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+        self.sent.append({"auth": request.headers["authorization"], **form})
+        if self.status == 401:
+            return httpx.Response(401, json={"result": "error", "msg": "Invalid API key"})
+        if self.status == 400:
+            return httpx.Response(400, json={"result": "error", "msg": "Channel 'nope' does not exist"})
+        return httpx.Response(200, json={"result": "success", "id": len(self.sent)})
+
+
+ZULIP_ENV = {
+    "zulip_site": "https://chat.example.com",
+    "zulip_email": "bot@chat.example.com",
+    "zulip_api_key": "env-zulip-key-0000",
+    "zulip_channel": "ops",
+}
+
+
+def test_zulip_reports_health_changes():
+    from app.zulip import Zulip
+
+    async def go():
+        db = Database(":memory:")
+        fake = FakeZulip()
+        state = {"a": True, "b": True, "up": True}
+
+        def handler(request):
+            if not state["up"]:
+                return httpx.Response(503)
+            if request.url.path.endswith("/models"):
+                return httpx.Response(200, json={"data": [{"id": "model-a"}, {"id": "model-b"}]})
+            model = json.loads(request.content)["model"][-1]
+            if not state[model]:
+                return httpx.Response(429)
+            return sse(delta(content="1"), delta("stop"), USAGE)
+
+        zulip = Zulip(settings(**ZULIP_ENV), db, httpx.MockTransport(fake))
+        async with httpx.AsyncClient(base_url="http://gw/v1/", transport=httpx.MockTransport(handler)) as client:
+            collector = Collector(settings(), db, client)
+            collector.on_changes = zulip.notify
+
+            async def sweep():
+                await collector.sweep()
+                await asyncio.gather(*zulip.tasks)
+
+            await sweep()  # first results: nothing to compare with
+            await sweep()  # no change
+            assert fake.sent == []
+
+            state["a"] = False
+            await sweep()
+            assert len(fake.sent) == 1
+            message = fake.sent[0]
+            assert (message["type"], message["to"], message["topic"]) == ("stream", "ops", "model health")
+            assert "`model-a`" in message["content"] and "healthy" in message["content"]
+            assert "failed (rate_limited)" in message["content"] and "model-b" not in message["content"]
+            import base64
+            assert message["auth"] == "Basic " + base64.b64encode(b"bot@chat.example.com:env-zulip-key-0000").decode()
+            assert zulip.last["error"] is None
+
+            # Only the chosen models are reported.
+            zulip.save({"models": ["model-b"]})
+            state["a"] = True
+            await sweep()
+            assert len(fake.sent) == 1
+            state["b"] = False
+            await sweep()
+            assert len(fake.sent) == 2 and "`model-b`" in fake.sent[1]["content"]
+
+            # The gateway going down and coming back is reported once each.
+            state["up"] = False
+            await sweep()
+            await sweep()
+            state["up"] = True
+            await sweep()
+            assert ["cannot be tested" in m["content"] for m in fake.sent[2:]] == [True, False]
+            assert "answers again" in fake.sent[3]["content"]
+
+            # Turned off: nothing is sent. Failures are remembered, not raised.
+            zulip.save({"enabled": False})
+            state["b"] = True
+            await sweep()
+            assert len(fake.sent) == 4
+            zulip.save({"enabled": True})
+            fake.status = 401
+            state["b"] = False
+            await sweep()
+            assert zulip.last["error"] == "Zulip rejected the bot email or API key."
+
+    asyncio.run(go())
+
+
+def test_zulip_admin_api():
+    async def go():
+        fake = FakeZulip()
+        config = settings(admin_password="pw", interval=3600, **ZULIP_ENV)
+        app = create_app(config, transport=httpx.ASGITransport(app=gateway), zulip_transport=httpx.MockTransport(fake))
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(base_url="http://app", transport=httpx.ASGITransport(app=app)) as web,
+        ):
+            web.headers["Authorization"] = "Bearer pw"
+            data = (await web.get("/api/admin/zulip")).json()
+            assert data["active"] and data["channel"] == "ops" and data["key_ending"] == "0000"
+            assert set(data["source"].values()) == {"env"}
+            assert "env-zulip-key" not in str(data)
+
+            # Saved values replace .env; an empty key keeps the current one.
+            saved = await web.put("/api/admin/zulip", json={"channel": "alerts", "topic": "models", "api_key": ""})
+            data = saved.json()
+            assert (data["channel"], data["topic"], data["key_ending"]) == ("alerts", "models", "0000")
+            assert data["source"]["channel"] == "admin" and data["source"]["api_key"] == "env"
+            data = (await web.put("/api/admin/zulip", json={"api_key": "admin-zulip-key-9999", "site": "https://z.example.com/"})).json()
+            assert data["key_ending"] == "9999" and data["site"] == "https://z.example.com"
+            assert "admin-zulip-key" not in str(data)
+            assert (await web.put("/api/admin/zulip", json={"site": "javascript:alert(1)"})).status_code == 422
+
+            data = (await web.put("/api/admin/zulip", json={"all_models": False, "models": ["mock/GLM-5.3"]})).json()
+            assert data["models"] == ["mock/GLM-5.3"]
+            data = (await web.put("/api/admin/zulip", json={"all_models": True})).json()
+            assert data["models"] is None
+
+            answer = await web.post("/api/admin/zulip/test")
+            assert answer.status_code == 200 and answer.json()["last"]["error"] is None
+            assert fake.sent[-1]["to"] == "alerts" and "Test message" in fake.sent[-1]["content"]
+            fake.status = 400
+            answer = await web.post("/api/admin/zulip/test")
+            assert answer.status_code == 502 and "does not exist" in answer.json()["detail"]
+
+            data = (await web.delete("/api/admin/zulip")).json()
+            assert data["channel"] == "ops" and data["key_ending"] == "0000"
+
+    asyncio.run(go())
+
+
+def test_zulip_needs_all_settings():
+    from app.zulip import Zulip
+
+    zulip = Zulip(settings(), Database(":memory:"))
+    assert not zulip.active and zulip.overview()["complete"] is False
+    zulip.notify([{"model": "m", "before": "healthy", "after": "failed"}], 1)
+    assert not zulip.tasks

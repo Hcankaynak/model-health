@@ -64,6 +64,7 @@ Set `MH_ADMIN_PASSWORD` in `.env` and restart, then open `/admin` to:
   results are kept for `MH_RETENTION_DAYS` and return if you select them again. Models you have not changed follow the automatic rules.
 - **Choose which model's intelligence score to use** when the name does not match by itself.
 - **Download the latest scores.**
+- **Set up Zulip notifications** (see below).
 - **See visitor numbers** for today and the last 7, 30 and 365 days: distinct visitors and
   page views of the Models, History and Intelligence pages. Each browser gets a random id in
   a cookie; no IP address or other personal data is stored. Bots that say so in their user
@@ -71,6 +72,27 @@ Set `MH_ADMIN_PASSWORD` in `.env` and restart, then open `/admin` to:
 
 No other page links to it, but anyone who knows the address can reach the sign-in form,
 so the password still matters.
+
+## Zulip notifications
+
+A Zulip bot can post to a channel when the health of a swept model changes (for example
+healthy → failed), at most one message per sweep, and when the gateway stops or starts answering.
+It uses Zulip's standard send-message API (`POST /api/v1/messages`), which Zulip 11 has.
+
+1. In Zulip, open **Settings → Personal → Bots → Add a new bot**, choose **Incoming webhook**
+   (it can only post messages), and copy its email and API key.
+2. Make sure the channel exists and the bot may post to it. For a private channel, subscribe the bot.
+3. Either set `MH_ZULIP_SITE`, `MH_ZULIP_EMAIL`, `MH_ZULIP_API_KEY` and `MH_ZULIP_CHANNEL`
+   (optionally `MH_ZULIP_TOPIC`) in `.env` and restart, or fill them in under
+   **Zulip notifications** on the admin page. Values saved there replace those in `.env`,
+   are stored unencrypted in the SQLite file like the gateway key, and are never shown again;
+   **Use .env settings** forgets them.
+4. Press **Send test message**.
+
+On the admin page you can also turn notifications off, or report only some models.
+The Zulip settings are only on the admin page and its password-protected API.
+A model's first result after the app starts is not compared with results from before the restart.
+If Zulip's certificate comes from an internal CA, set `MH_ZULIP_TLS_VERIFY` like `MH_TLS_VERIFY`.
 
 ## Intelligence scores
 

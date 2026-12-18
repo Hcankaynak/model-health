@@ -38,7 +38,7 @@ async function api(method, path = "", body) {
   const data = await response.json().catch(() => ({}));
   if (response.ok) return data;
   if (response.status === 401) signOut();
-  if (response.status === 422) throw new Error("That value is not valid. An API key cannot contain spaces or special letters.");
+  if (response.status === 422) throw new Error("That value is not valid. A key cannot contain spaces or special letters, and a URL must start with https:// or http://.");
   throw new Error(data.detail ?? `Server answered HTTP ${response.status}`);
 }
 
@@ -122,7 +122,98 @@ async function fetchModels() {
   rows = models.map(modelRow);
   $("models").replaceChildren(...rows.map((r) => r.node));
   updateCount();
+  swept = new Map(models.map((m) => [m.id, m.sweep]));
+  if (zulip) showZulipModels(zulip.models);
 }
+
+// Zulip
+
+let zulip = null; // the settings as last read from the server
+let swept = new Map(); // model id -> whether it is swept
+
+const scope = () => document.querySelector('input[name="zulip-scope"]:checked').value;
+
+function showZulipModels(chosen) {
+  const ticked = new Set(chosen ?? []);
+  const ids = [...new Set([...swept.keys(), ...ticked])].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  $("zulip-models").replaceChildren(...ids.map((id) => {
+    const box = el("input", { type: "checkbox", value: id, checked: ticked.has(id) });
+    return el("label", { className: "check" }, box, id,
+      swept.get(id) === false ? el("span", { className: "muted" }, "not swept") : null,
+      swept.has(id) ? null : el("span", { className: "muted" }, "not on the gateway now"));
+  }));
+  $("zulip-models").hidden = scope() !== "some";
+}
+
+function showZulip(data) {
+  zulip = data;
+  let state;
+  if (!data.complete) state = "Not set up yet: fill in the URL, bot email, API key and channel.";
+  else if (!data.enabled) state = "Set up, but notifications are turned off.";
+  else state = `Posting to #${data.channel} > ${data.topic || "model health"} as ${data.email}.`;
+  const ending = data.key_ending ? ` ending in ${data.key_ending}` : "";
+  const key = !data.key_set ? "" : data.source.api_key === "admin" ? `Using the bot API key saved here${ending}.` : `Using the bot API key from .env${ending}.`;
+  $("zulip-state").textContent = [state, key].filter(Boolean).join(" ");
+  const { last } = data;
+  $("zulip-last").textContent = !last ? "Nothing sent yet."
+    : last.error ? `Last message at ${clock(last.at)} failed: ${last.error}`
+    : `Last message sent at ${clock(last.at)}.`;
+  $("zulip-enabled").checked = data.enabled;
+  $("zulip-site").value = data.site;
+  $("zulip-email").value = data.email;
+  $("zulip-key").value = "";
+  $("zulip-key").placeholder = data.key_set ? "Leave empty to keep the current key" : "";
+  $("zulip-channel").value = data.channel;
+  $("zulip-topic").value = data.topic;
+  document.querySelector(`input[name="zulip-scope"][value="${data.models ? "some" : "all"}"]`).checked = true;
+  $("zulip-reset").hidden = !Object.values(data.source).includes("admin");
+  showZulipModels(data.models);
+}
+
+for (const radio of document.querySelectorAll('input[name="zulip-scope"]')) {
+  radio.onchange = () => { $("zulip-models").hidden = scope() !== "some"; };
+}
+
+function zulipForm() {
+  const some = scope() === "some";
+  return {
+    enabled: $("zulip-enabled").checked,
+    site: $("zulip-site").value.trim().replace(/\/+$/, ""),
+    email: $("zulip-email").value.trim(),
+    api_key: $("zulip-key").value.trim(),
+    channel: $("zulip-channel").value.trim().replace(/^#/, ""),
+    topic: $("zulip-topic").value.trim(),
+    all_models: !some,
+    ...(some && { models: [...$("zulip-models").querySelectorAll("input:checked")].map((box) => box.value) }),
+  };
+}
+
+$("zulip-form").onsubmit = (event) => {
+  event.preventDefault();
+  run(event.submitter ?? $("zulip-form").querySelector("button"), async () => {
+    showZulip(await api("PUT", "/zulip", zulipForm()));
+    say("Zulip settings saved.");
+  });
+};
+$("zulip-test").onclick = () =>
+  run($("zulip-test"), async () => {
+    // Save first, so the test uses what is on the screen.
+    showZulip(await api("PUT", "/zulip", zulipForm()));
+    try {
+      showZulip(await api("POST", "/zulip/test"));
+    } catch (error) {
+      showZulip(await api("GET", "/zulip"));
+      throw new Error(`Test message not sent: ${error.message}`);
+    }
+    say("Settings saved and a test message sent. Check the channel in Zulip.");
+  });
+$("zulip-reset").onclick = () => {
+  if (!confirm("Forget the Zulip settings saved here and use the ones from .env?")) return;
+  run($("zulip-reset"), async () => {
+    showZulip(await api("DELETE", "/zulip"));
+    say("Using the Zulip settings from .env.");
+  });
+};
 
 // Sweep
 
@@ -211,6 +302,7 @@ async function open() {
   $("admin").hidden = $("logout").hidden = false;
   const status = await showSweep().catch(() => null);
   if (status && SWEEPING.has(status.phase)) watchSweep(status.cycle - 1);
+  showZulip(await api("GET", "/zulip"));
   await Promise.all([fetchModels(), showVisitors()]);
 }
 

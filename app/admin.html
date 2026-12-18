@@ -70,6 +70,42 @@
         <span id="count" class="muted"></span>
       </div>
 
+      <h2>Zulip notifications</h2>
+      <p class="muted">A Zulip bot posts to a channel when the health of a model changes (for example healthy → failed), at most one message per sweep, and when the gateway stops or starts answering. Values saved here replace the MH_ZULIP_ settings in .env.</p>
+      <form id="zulip-form" class="form narrow">
+        <div>
+          <div id="zulip-state"></div>
+          <div id="zulip-last" class="muted"></div>
+        </div>
+        <label class="check"><input id="zulip-enabled" type="checkbox"> Send notifications</label>
+        <label>Zulip URL
+          <input id="zulip-site" type="url" placeholder="https://zulip.example.com" autocomplete="off">
+        </label>
+        <label>Bot email
+          <input id="zulip-email" type="text" placeholder="model-health-bot@zulip.example.com" autocomplete="off">
+        </label>
+        <label>Bot API key
+          <input id="zulip-key" type="password" autocomplete="off">
+        </label>
+        <label>Channel
+          <input id="zulip-channel" type="text" placeholder="ops" autocomplete="off">
+        </label>
+        <label>Topic
+          <input id="zulip-topic" type="text" placeholder="model health" autocomplete="off">
+        </label>
+        <fieldset class="choice">
+          <legend>Models to report</legend>
+          <label class="check"><input type="radio" name="zulip-scope" value="all" checked> Every model that is swept</label>
+          <label class="check"><input type="radio" name="zulip-scope" value="some"> Only the models ticked below</label>
+        </fieldset>
+        <div id="zulip-models" class="checklist" hidden></div>
+        <div class="row">
+          <button class="button primary">Save</button>
+          <button id="zulip-test" class="button" type="button">Send test message</button>
+          <button id="zulip-reset" class="button" type="button">Use .env settings</button>
+        </div>
+      </form>
+
       <h2>Intelligence scores</h2>
       <p id="scores-state" class="muted"></p>
       <button id="update" class="button" type="button">Download latest scores</button>
