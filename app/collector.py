@@ -197,6 +197,15 @@ class Collector:
             log.warning("Could not reach %smodels: %s: %s", self.client.base_url, type(exc).__name__, exc)
             raise DiscoveryError("network_or_config_error") from None
         if response.status_code != 200:
+            # The key is never logged, only its last 4 characters to tell keys apart.
+            used = key or self.api_key
+            log.warning(
+                "GET %smodels answered HTTP %s (key ending %s): %s",
+                self.client.base_url,
+                response.status_code,
+                used[-4:] if len(used) >= 12 else "?",
+                response.text[:300].replace("\n", " "),
+            )
             raise DiscoveryError(http_error_code(response.status_code), response.status_code)
         try:
             return [m for m in response.json()["data"] if isinstance(m["id"], str)]
