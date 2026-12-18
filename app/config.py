@@ -43,11 +43,25 @@ class Settings(BaseSettings):
     scores_path: Path = ROOT / "data" / "eci_scores.csv"
     retention_days: int = Field(30, gt=0)
 
+    # Zulip notifications. Values saved on the admin page replace these.
+    zulip_enabled: bool = True
+    zulip_site: str = ""  # e.g. https://zulip.example.com
+    zulip_email: str = ""  # the bot's email address
+    zulip_api_key: str = ""
+    zulip_channel: str = ""
+    zulip_topic: str = "model health"
+    zulip_tls_verify: str = "true"  # same values as tls_verify
+
     def gateway_verify(self) -> bool | ssl.SSLContext:
         """The `verify` value for the gateway client."""
-        value = self.tls_verify.strip()
-        if value.lower() in ("true", "1", "yes", "on", ""):
-            return True
-        if value.lower() in ("false", "0", "no", "off"):
-            return False
-        return ssl.create_default_context(cafile=value)
+        return tls_verify(self.tls_verify)
+
+
+def tls_verify(value: str) -> bool | ssl.SSLContext:
+    """An httpx `verify` value from "true", "false" or the path of a CA file."""
+    value = value.strip()
+    if value.lower() in ("true", "1", "yes", "on", ""):
+        return True
+    if value.lower() in ("false", "0", "no", "off"):
+        return False
+    return ssl.create_default_context(cafile=value)

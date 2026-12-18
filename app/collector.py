@@ -85,6 +85,9 @@ class Collector:
         self.sweep_started_at: float | None = None
         self.last_completed_at: float | None = None
         self.next_run_at: float | None = None
+        # Told after each sweep which models changed health: on_changes(changes, cycle).
+        self.on_changes = None
+        self.changes: list[dict] = []
 
     async def run_forever(self) -> None:
         while True:
@@ -159,6 +162,8 @@ class Collector:
         self.sweep_started_at = time.time()
         self.progress = {"done": 0, "total": 0}
         self.cycle = self.db.start_sweep(self.sweep_started_at)
+        self.changes = []
+        was_down = self.error is not None
         try:
             found = await self.discover()
         except DiscoveryError as exc:
@@ -166,9 +171,15 @@ class Collector:
             self.error = {"error": exc.code, "http_status": exc.http_status}
             self.phase = "error"
             self.db.finish_sweep(self.cycle, time.time(), exc.code)
+            if not was_down and self.last_completed_at is not None:
+                text = f":red_circle: **The gateway cannot be tested** ({exc.code}"
+                text += f", HTTP {exc.http_status})" if exc.http_status else ")"
+                self.report({"model": None, "text": text})
             return
 
         self.error = None
+        if was_down and self.last_completed_at is not None:
+            self.report({"model": None, "text": ":green_circle: **The gateway answers again.**"})
         self.update_models(found)
         testable = [m for m in self.models.values() if not m["skip_reason"]]
         self.progress = {"done": 0, "total": len(testable)}
@@ -180,6 +191,17 @@ class Collector:
         self.db.prune(self.last_completed_at - self.settings.retention_days * 86400)
         self.phase = "idle"
         log.info("Sweep %s: tested %s models", self.cycle, len(testable))
+        self.report()
+
+    def report(self, *extra: dict) -> None:
+        """Pass this sweep's health changes on, if anything listens."""
+        changes = [*extra, *self.changes]
+        self.changes = []
+        if changes and self.on_changes:
+            try:
+                self.on_changes(changes, self.cycle)
+            except Exception:
+                log.exception("Could not report health changes")
 
     def auth(self, key: str | None = None) -> dict:
         key = key or self.api_key
@@ -255,10 +277,18 @@ class Collector:
         for sample in samples:
             self.db.add_sample(self.cycle, model["id"], sample)
         summary = summarize(samples)
+        # Compared with the last result while this process runs; the first one after a start is not.
+        before = health_of(model["summary"], self.settings) if model["summary"] else None
+        health = health_of(summary, self.settings)
+        if before is not None and before != health:
+            failures = sorted({s["status"] for s in samples if s["status"] != "ok"})
+            self.changes.append(
+                {"model": model["id"], "before": before, "after": health, "reason": ", ".join(failures)}
+            )
         model.update(
             samples=samples,
             summary=summary,
-            health=health_of(summary, self.settings),
+            health=health,
             cycle=self.cycle,
             checked_at=time.time(),
         )

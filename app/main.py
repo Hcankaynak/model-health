@@ -17,10 +17,11 @@ from .config import ROOT, Settings
 from .db import Database
 from .scores import BUNDLED_DATE
 from .visitors import Visitors
+from .zulip import Zulip
 
 
-def create_app(settings: Settings | None = None, transport=None) -> FastAPI:
-    """`transport` lets tests replace the network."""
+def create_app(settings: Settings | None = None, transport=None, zulip_transport=None) -> FastAPI:
+    """`transport` and `zulip_transport` let tests replace the network."""
     settings = settings or Settings()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -43,6 +44,8 @@ def create_app(settings: Settings | None = None, transport=None) -> FastAPI:
             app.state.db = db
             app.state.visitors = Visitors(db)
             app.state.collector = Collector(settings, db, client)
+            app.state.zulip = Zulip(settings, db, zulip_transport)
+            app.state.collector.on_changes = app.state.zulip.notify
             task = asyncio.create_task(app.state.collector.run_forever())
             yield
             task.cancel()
