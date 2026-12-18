@@ -581,3 +581,38 @@ def test_zulip_needs_all_settings():
     assert not zulip.active and zulip.overview()["complete"] is False
     zulip.notify([{"model": "m", "before": "healthy", "after": "failed"}], 1)
     assert not zulip.tasks
+
+
+def test_zulip_certificate_checking():
+    from app.zulip import Zulip
+
+    def zulip(**values):
+        return Zulip(settings(**ZULIP_ENV, **values), Database(":memory:"))
+
+    # Follows MH_TLS_VERIFY unless MH_ZULIP_TLS_VERIFY is set.
+    for values, expected in [
+        ({}, True),
+        ({"tls_verify": "false"}, False),
+        ({"tls_verify": "false", "zulip_tls_verify": "true"}, True),
+        ({"zulip_tls_verify": "off"}, False),
+    ]:
+        z = zulip(**values)
+        assert z.overview()["check_certificate"] is expected
+        assert z.verify(z.config()) is expected
+
+    # The admin page can turn checking off, or back on with the system's CAs.
+    z = zulip()
+    z.save({"check_certificate": False})
+    assert z.verify(z.config()) is False
+    z = zulip(tls_verify="false")
+    z.save({"check_certificate": True})
+    assert z.verify(z.config()) is True
+
+    def untrusted(request):
+        raise httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")
+
+    from app.zulip import ZulipError
+
+    z = Zulip(settings(**ZULIP_ENV), Database(":memory:"), httpx.MockTransport(untrusted))
+    with pytest.raises(ZulipError, match="certificate is not trusted"):
+        asyncio.run(z.send("hi"))

@@ -165,6 +165,7 @@ function showZulip(data) {
   $("zulip-key").placeholder = data.key_set ? "Leave empty to keep the current key" : "";
   $("zulip-channel").value = data.channel;
   $("zulip-topic").value = data.topic;
+  $("zulip-check-certificate").checked = data.check_certificate;
   document.querySelector(`input[name="zulip-scope"][value="${data.models ? "some" : "all"}"]`).checked = true;
   $("zulip-reset").hidden = !Object.values(data.source).includes("admin");
   showZulipModels(data.models);
@@ -183,6 +184,7 @@ function zulipForm() {
     api_key: $("zulip-key").value.trim(),
     channel: $("zulip-channel").value.trim().replace(/^#/, ""),
     topic: $("zulip-topic").value.trim(),
+    check_certificate: $("zulip-check-certificate").checked,
     all_models: !some,
     ...(some && { models: [...$("zulip-models").querySelectorAll("input:checked")].map((box) => box.value) }),
   };
