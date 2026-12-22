@@ -9,13 +9,13 @@ import time
 
 import httpx
 
-from .config import Settings, tls_verify
+from .config import Settings, tls_verify, turned_off
 from .db import Database
 
 log = logging.getLogger("model_health")
 
 # Fields that can be set in .env and replaced on the admin page.
-FIELDS = ("enabled", "site", "email", "api_key", "channel", "topic", "models")
+FIELDS = ("enabled", "site", "email", "api_key", "channel", "topic", "models", "check_certificate")
 ICONS = {
     "healthy": ":green_circle:",
     "fair": ":yellow_circle:",
@@ -61,7 +61,19 @@ class Zulip:
             "channel": s.zulip_channel,
             "topic": s.zulip_topic,
             "models": None,  # None: every model that is swept
+            "check_certificate": not turned_off(self.env_verify),
         }
+
+    @property
+    def env_verify(self) -> str:
+        """MH_ZULIP_TLS_VERIFY, or MH_TLS_VERIFY when that is not set."""
+        return self.settings.zulip_tls_verify.strip() or self.settings.tls_verify
+
+    def verify(self, config: dict):
+        if not config["check_certificate"]:
+            return False
+        # Ticked on the admin page while .env turns checking off: use the system's CAs.
+        return True if turned_off(self.env_verify) else tls_verify(self.env_verify)
 
     @property
     def saved(self) -> dict:
@@ -104,6 +116,7 @@ class Zulip:
             "channel": config["channel"],
             "topic": config["topic"],
             "models": config["models"],
+            "check_certificate": bool(config["check_certificate"]),
             "key_ending": key[-4:] if len(key) >= 12 else None,
             "key_set": bool(key),
             "source": {f: "admin" if f in saved else "env" for f in FIELDS},
@@ -124,7 +137,7 @@ class Zulip:
             async with httpx.AsyncClient(
                 timeout=20,
                 transport=self.transport,
-                verify=tls_verify(self.settings.zulip_tls_verify),
+                verify=self.verify(config),
             ) as client:
                 response = await client.post(
                     f"{config['site']}/api/v1/messages",
@@ -138,8 +151,13 @@ class Zulip:
                 )
         except httpx.TimeoutException:
             raise ZulipError("Zulip did not answer in time.") from None
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, ValueError, OSError) as exc:
             log.warning("Could not reach Zulip at %s: %s: %s", config["site"], type(exc).__name__, exc)
+            if "CERTIFICATE_VERIFY_FAILED" in str(exc):
+                raise ZulipError(
+                    "Zulip's HTTPS certificate is not trusted. Untick \"Check Zulip's HTTPS certificate\", "
+                    "or set MH_ZULIP_TLS_VERIFY to the path of your CA file."
+                ) from None
             raise ZulipError("Zulip cannot be reached. Check the URL.") from None
         if response.status_code == 200:
             return
